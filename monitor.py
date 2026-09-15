@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from utils import extract_date, parse_date, load_last_checked, save_last_checked
 from api import search_by_name
 from alert import send_alert_email
+import os
 
 LAST_CHECK_FILE = "last_checked.json"
 
