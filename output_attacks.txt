@@ -1,0 +1,28 @@
+====================================
+Victim: Atos-racks.com
+Group: VanHelsing
+Date: 2025-03-18 22:41:28.692844
+Leaksite: http://vanhelwmbf2bwzw7gmseg36qqm4ekc5uuhqbsew4eihzcahyq7sukzad.onion/blog/blog.php?id=14
+Description: ATOS designs, develops and manufactures in France enclosure products for the electronics industry: cabinets, boxes, racks, fine and precision sheet metal assemblies, 19" indoor or outdoor solutions: standard, adaptation of the standard, specific, or production to drawings, up to the integration of complex assemblies.ATOS serves the Energy, Telecommunications, Electronics, IT and Transport markets,
+
+====================================
+Victim: Atos (Business Services · France)
+Group: spacebears
+Date: 2024-12-28 10:51:07.783640
+Leaksite: http://5butbkrljkaorg5maepuca25oma7eiwo6a2rlhvkblb4v6mf3ki2ovid.onion/companies/45/atos-business-services-france
+Description: We are Europe’s top choice for cybersecurity, cloud, employee experiences, digital technology & transformation services. We deliver our tailored, secure, and sustainable end-to-end digital solutions worldwide, powering the success and impact of global businesses for their clients and society at large. Tech Foundations is the Atos business line leading in managed services, focusing on hybrid cloud infrastructure, employee experience and technology services. We are a 48,000-strong team with a clear ambition: to apply digital technology to advance what matters for our clients and society at large in 69 countries. With our passionate experts and world-class partners, we design digital solutions from the everyday to the mission critical.Eviden is an Atos business, a next-gen technology leader in data-driven, trusted and sustainable digital transformation. With a strong portfolio of patented technologies and worldwide leading positions in advanced computing, security, AI, cloud and digital platforms, it provides deep expertise for all industries in more than 47 countries. Bringing together 41,000 world-class talents, Eviden expands the possibilities of data and technology across the digital continuum, now and for generations to come.  https://atos.net/
+
+====================================
+Victim: atos.com
+Group: blackbasta
+Date: 2024-07-15 16:06:54.850595
+Leaksite: http://stniiomyjliimcgkvdszvgen3eaaoz55hreqqx6o77yvmpwt7gklffqd.onion/?id=atos.com
+Description: For Atos, being Smart means courage and determination to define new standards of excellence. Smart Electrohydraulics is our response to the everchanging market, a commitment we pursue with a unique approach in which every process is analyzed and optimized: from research to design, from production to delivery, up to after-sales service.SITE: www.atos.com Address : Via alla Piana, 5721018 Sesto Calende VA, ItalyALL DATA SIZE: ≈710gb 1. Company data 2. Confidential data 3. Personal employees documents 4. Projects 5. Clients data & etc…
+
+====================================
+Victim: ATOS.NET
+Group: clop
+Date: 2023-03-24 11:10:03.776515
+Leaksite: http://santat7kpllt6iyvqbr7q4amdv6dzrh6paatvyrzl7ry3zm72zigf4ad.onion/atos-net
+Description: Atos – Home
+
