@@ -1,6 +1,5 @@
 
-from datetime import datetime, timedelta
-import json, os
+from datetime import datetime, timedelta, timezone
 from api import search_by_name
 
 
@@ -29,6 +28,14 @@ def parse_date(date_str : str) -> datetime :
         "%Y-%m-%d %H:%M:%S.%f",   # datetime with microseconds
         "%Y/%m/%d"                # alternative date format
     ]
+
+    try :
+        fmt = datetime.fromisoformat(date_str)
+        if fmt.tzinfo is not None:
+            fmt = fmt.astimezone(timezone.utc).replace(tzinfo=None)
+        return fmt
+    except ValueError:
+        pass
 
     for fmt in formats:
         try:

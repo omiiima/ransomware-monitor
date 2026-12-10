@@ -19,6 +19,8 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
     try:
         
         while True:
+
+            all_sent = True
             newest_timestamp = last_checked
 
             for name in names:
@@ -41,15 +43,19 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
                         
                         subject = f"New ransomware victim detected: {item.get('post_title', 'unknown')}"
                         body = json.dumps(item, indent=2, ensure_ascii=False)
-                        send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT"))
+                        if not send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
+                            all_sent = False
 
                         # Track the most recent timestamp seen
                         if attack_date > newest_timestamp:
                             newest_timestamp = attack_date
 
+            # If an email failed, keep last_checked so the next cycle retries
             # Save the most recent timestamp
-            last_checked = newest_timestamp
+            if all_sent:
+                last_checked = newest_timestamp
             save_last_checked(LAST_CHECK_FILE, last_checked)
+
 
             time.sleep(interval)
 

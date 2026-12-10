@@ -20,5 +20,7 @@ def send_alert_email(subject, body, to_email):
             server.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
             server.send_message(msg)
         print(f"[OK] Email alert sent to {to_email}")
+        return True
     except Exception as e:
         print(f"[ERROR] Failed to send alert email: {e}")
+        return False
