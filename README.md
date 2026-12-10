@@ -13,11 +13,13 @@ The tool is modular, and it is possible to add other intelligence sources such a
 .
 ├── alert.py             # Sends email alerts (optional)
 ├── api.py                # Functions to query the API and search for victims
-├── last_checked.json      # Stores the last check timestamp for monitoring
+├── last_checked.json      # Last check timestamp (created at runtime, not versioned)
 ├── main.py                # Main entry point, CLI argument handling
 ├── monitor.py             # Continuous attack-monitoring logic
 ├── companies.txt          # List of companies to monitor
-├── output_attacks.txt     # Example output file for retrieved attacks
+├── output_attacks.txt     # Example output file (fictional data)
+├── requirements.txt       # Pinned direct dependencies
+├── .env.example           # Template for the environment variables
 └── utils.py                # Utility functions: date parsing, field extraction, last-checked handling
 ```
 
@@ -75,13 +77,13 @@ export ALERT_RECIPIENT="recipient@example.com"
 1. Search for a company's past attacks:
 
 ```bash
-python main.py --search "nissan" --recent 5 --out output_attacks.txt
+python main.py --search "nissan" --recent 5 --out results.txt
 ```
 
 2. Monitor companies and receive alerts for new attacks:
 
 ```bash
-python main.py --monitor companies.txt --interval 600 --start-date 2025-11-22T00:00:00
+python main.py --monitor companies.txt --interval 600 --start_date 2025-11-22T00:00:00
 ```
 
 ## Notes
