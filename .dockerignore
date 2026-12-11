@@ -1,0 +1,6 @@
+# Allow-list: send only what the image needs to the Docker build.
+# Everything else (.env, .git, .venv, tests, BRIEF.md...) stays out.
+*
+!*.py
+!requirements.txt
+!companies.txt
