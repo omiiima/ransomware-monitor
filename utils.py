@@ -67,8 +67,8 @@ def save_attacks_to_txt(attacks: list[dict], out_file: str):
     """
     with open(out_file, "w", encoding="utf-8") as f:
         for item in attacks:
-            name = item.get("post_title") or item.get("name", "Unknown")
-            group = item.get("group_name") or item.get("ransomware_group", "Unknown")
+            name = item.get("victim") or item.get("post_title") or item.get("name", "Unknown")
+            group = item.get("group") or item.get("group_name") or item.get("ransomware_group", "Unknown")
             date = extract_date(item)
             url = item.get("url") or item.get("post_url") or item.get("leaksite", "")
             description = item.get("description", "No description available")

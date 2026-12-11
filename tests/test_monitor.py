@@ -11,13 +11,19 @@ START = datetime(2025, 1, 1)
 def run_monitor(monkeypatch, tmp_path):
     """Run the monitor for a few cycles with a fake API and a fake mailbox."""
 
-    def run(victims, cycles=1, failed_sends=0):
+    def run(victims, cycles=1, failed_sends=0, api_down_for=None):
+        # victims: a list (one company) or a dict {company: list}
+        # api_down_for: company whose API call fails during the first cycle
+        if isinstance(victims, list):
+            victims = {"nissan": victims}
         sent = []
         attempts = 0
         done = 0
 
         def fake_search(name, limit):
-            return victims
+            if name == api_down_for and done == 0:
+                raise RuntimeError("API down")
+            return victims[name]
 
         def fake_send(subject, body, to_email):
             nonlocal attempts
@@ -38,7 +44,7 @@ def run_monitor(monkeypatch, tmp_path):
         monkeypatch.setattr(monitor.time, "sleep", fake_sleep)
         monkeypatch.setattr(monitor, "LAST_CHECK_FILE", str(tmp_path / "last_checked.json"))
 
-        monitor.monitor_companies(["nissan"], start_date=START)
+        monitor.monitor_companies(list(victims), start_date=START)
         return sent
 
     return run
@@ -82,3 +88,26 @@ def test_no_duplicate_once_a_failed_alert_is_resent(run_monitor):
     victims = [{"post_title": "Victim A", "date": "2025-01-02T10:00:00Z"}]
     sent = run_monitor(victims, cycles=3, failed_sends=1)
     assert sent == ["New ransomware victim detected: Victim A"]
+
+
+def test_api_failure_does_not_lose_victims(run_monitor):
+    victims = {
+        "nissan": [{"post_title": "Victim A", "date": "2025-01-02T10:00:00Z"}],
+        "toyota": [{"post_title": "Victim B", "date": "2025-01-03T10:00:00Z"}],
+    }
+    sent = run_monitor(victims, cycles=2, api_down_for="nissan")
+    assert "New ransomware victim detected: Victim A" in sent
+
+
+def test_current_api_fields_are_used(run_monitor):
+    # Names from the Pro API docs. On 2026-12-11 the live API still sent
+    # post_title, group_name and published, so both sets must work.
+    victims = [
+        {
+            "victim": "Victim A",
+            "group": "example-group",
+            "attackdate": "2024-12-20T00:00:00+00:00",  # before START
+            "discovered": "2025-01-02T10:00:00.123456+00:00",  # after START
+        }
+    ]
+    assert run_monitor(victims) == ["New ransomware victim detected: Victim A"]

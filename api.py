@@ -26,11 +26,6 @@ def api_request(path: str, params: dict | None = None, timeout: int = 109) -> di
 
     resp = requests.get(url, params = params, headers = headers, timeout = timeout)
 
-    if resp.status_code in (401, 403) and API_KEY:
-        params_with_key = dict(params)
-        params_with_key["api_key"] = API_KEY
-        resp = requests.get(url, params=params_with_key, timeout=timeout)
-
     resp.raise_for_status()
     return resp.json()
 
@@ -40,9 +35,7 @@ def search_by_name(name: str, limit: int = 4) -> list[dict] :
     Try several possible search endpoints and return a list of victim entries 
     """
     endpoints = [
-            ("/victims", {"q": name, "limit": limit, "exact": True}),
-            ("/victims/search", {"q": name, "limit": limit, "exact": True}),
-            ("/victims/recent", {"q": name, "limit": limit, "exact": True}),
+            ("/victims/search", {"q": name, "limit": limit, "exact": True})
         ]
     last_exec = None
     for path, params in endpoints:

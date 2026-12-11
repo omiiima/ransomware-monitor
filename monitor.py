@@ -1,7 +1,7 @@
 import json
 import time
 from datetime import datetime, timedelta
-from utils import extract_date, parse_date, load_last_checked, save_last_checked
+from utils import extract_date, parse_date, save_last_checked
 from api import search_by_name
 from alert import send_alert_email
 import os
@@ -29,6 +29,7 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
                     results = search_by_name(name, limit=limit)
                 except Exception as e:
                     print(f"[Error] {name}: {e}")
+                    all_sent = False
                     continue
 
                 for item in results:
@@ -41,7 +42,8 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
 
                         # Send email alert
                         
-                        subject = f"New ransomware victim detected: {item.get('post_title', 'unknown')}"
+                        victim = item.get("victim") or item.get("post_title", "unknown")
+                        subject = f"New ransomware victim detected: {victim}"
                         body = json.dumps(item, indent=2, ensure_ascii=False)
                         if not send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
                             all_sent = False
