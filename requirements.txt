@@ -1,2 +1,9 @@
-python-dotenv==1.2.1
-requests==2.32.5
+# Direct dependencies (imported by the code)
+python-dotenv==1.2.4
+requests==2.34.2
+
+# Indirect dependencies (installed by requests), pinned for reproducible builds
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+urllib3==2.8.0
