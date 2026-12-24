@@ -62,7 +62,7 @@ cp .env.example .env
 | Variable | Purpose |
 |---|---|
 | `RANSOMWARELIVE_API_KEY` | ransomware.live Pro API key |
-| `ALERT_EMAIL` | Sending account (Gmail SMTP) |
+| `ALERT_EMAIL` | Sending account (Gmail SMTP). Emails show the fixed sender name `Ransomware Monitor` |
 | `ALERT_EMAIL_PASSWORD` | App password of the sending account |
 | `ALERT_RECIPIENT` | Who receives the alerts |
 
@@ -90,6 +90,17 @@ Monitor the companies listed in `companies.txt` every 10 minutes:
 python main.py --monitor companies.txt --interval 600 --start_date 2025-11-22T00:00:00
 ```
 
+The terminal shows one short line per event, for example:
+
+```
+2026-12-24 13:08:22 INFO    Monitoring 1 companies since 2025-01-01T00:00:00
+2026-12-24 13:08:22 INFO    SKIP    'FreeComp' does not match 'Free' (false positive)
+2026-12-24 13:08:22 INFO    SENT    [HIGH] CONFIRMED: 'Free Mobile' for 'Free'
+2026-12-24 13:08:22 INFO    Cycle done: 1 sent, 1 skipped, 0 failed. Next check in 600s
+```
+
+To keep the full text of every alert, add `--log-file alerts.log`. The file contains your suppliers' names, so `*.log` is in `.gitignore`; with Docker, write it to the volume (`--log-file /data/alerts.log`).
+
 ### Watchlist format
 
 `--monitor` also accepts a CSV file. Copy the template and add your suppliers:
@@ -111,13 +122,22 @@ Example Corp,example.com,high,security@example.com
 | `criticality` | no | `low`, `medium`, `high` or `critical`, shown in the email subject; any other value is refused |
 | `contact` | no | Who to call at the supplier, shown in the actions |
 
+`criticality` is how much the supplier matters to you, that is the impact on your company if the supplier is compromised. It is shown in the email subject (`[HIGH] ...`) and does not change how the alert is sent.
+
+| Criticality | Use it when the supplier... | Example |
+|---|---|---|
+| `critical` | has direct access to your systems, or your activity stops without it | IT outsourcer, VPN or identity provider |
+| `high` | stores sensitive data or has accounts in your systems | payroll provider, CRM host |
+| `medium` | has limited access or data of low sensitivity | marketing agency |
+| `low` | has no access and no data | office supplies |
+
 Each alert gets a match level:
 
-- **CONFIRMED**: the victim's website is on the supplier's domain (or one of its subdomains).
-- **PROBABLE**: no website to compare, but the supplier name appears as a whole word in the victim name.
-- **TO CHECK**: the name matches, but the victim's website is not on the supplier's domain (maybe another company with the same name). The email then asks to check the victim first, instead of calling the supplier.
+- 🔴 **CONFIRMED**: the victim's website is on the supplier's domain (or one of its subdomains). This confirms the match, not the attack itself: the leak site is written by the attackers.
+- 🟠 **PROBABLE**: no website to compare, but the supplier name appears as a whole word in the victim name.
+- ⚪ **TO CHECK**: the name matches, but the victim's website is not on the supplier's domain (maybe another company with the same name). The email then asks to check the victim first, instead of calling the supplier.
 
-Results where the name is only part of another word (`free` inside `FreeComp` or `Freedom Corp`) and the website does not match send no alert: the monitor prints a `[SKIP]` line instead.
+Results where the name is only part of another word (`free` inside `FreeComp` or `Freedom Corp`) and the website does not match send no alert: the monitor logs a `SKIP` line instead.
 
 ## Run with Docker
 
@@ -193,7 +213,10 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 - **API key in a header only**: the key is sent in `X-API-KEY`, never in the URL, so it cannot leak into logs or error messages.
 - **Pinned dependencies**: all 6 runtime packages are pinned, including the 4 indirect dependencies of `requests`, for reproducible builds and scans.
 - **Verified SMTP certificate**: `starttls` uses `ssl.create_default_context()`, so the mail server's certificate and host name are checked, and the connection has a 30-second timeout.
-- **Non-clickable links**: links, bare domains and IPv4 addresses from the leak site are defanged (`hxxps://leak[.]example`, `www[.]evil[.]example`, `203[.]0[.]113[.]5`), and the email subject is forced onto one line, so data written by the attackers cannot add an email header.
+- **Plain-text email on purpose**: no HTML, so nothing written by the attackers can be rendered (no hidden link, no tracking image, no fake button). The match level is shown with an emoji, in the subject and the body, always next to the word.
+- **Non-clickable links**: links, bare domains and IPv4 addresses from the leak site are defanged (`hxxps://leak[.]example`, `www[.]evil[.]example`, `203[.]0[.]113[.]5`), and the email subject is forced onto one line without control characters, so data written by the attackers cannot add an email header.
+- **Fixed sender name**: only the display name is changed (`Ransomware Monitor`); the address stays the authenticated Gmail account, so SPF, DKIM and DMARC still pass.
+- **Clean terminal**: control characters (such as ANSI escape codes) are removed from API data before it is written to the terminal, so a victim name cannot clear or rewrite the screen.
 - **Watchlist kept out of Git**: `watchlist.csv` lists your suppliers and their contacts, so it is in `.gitignore`; only the fictional `watchlist.example.csv` is committed.
 - **Hardened workflow**: actions are pinned to commit SHAs (a tag can be moved, a SHA cannot), and the workflow token is read-only (`permissions: contents: read`).
 
@@ -206,5 +229,5 @@ On the first local scan, Trivy reported 0 CRITICAL but 56 HIGH findings, all in 
 - **Victim listed under another name**: results are filtered on whole words, so a victim listed as `FreeTelecom` (name glued to another word) with no website on the supplier's domain sends no alert. Add the supplier's `domain` to the watchlist to reduce this risk.
 - **Name matching stays approximate**: without a domain in the watchlist, or a website in the API data, the match is only based on the name (PROBABLE or TO CHECK). Two different companies with the same name are not told apart.
 - **Possible duplicate alerts**: a failed email or API call makes the next cycle resend the alerts of that cycle (at-least-once delivery).
-- **Email misconfigured**: if the SMTP login always fails, the check time never moves forward and the same victims are printed at every cycle. The error stays visible in the logs.
+- **Email misconfigured**: if the SMTP login always fails, the check time never moves forward and a `FAILED` line is logged for the same victims at every cycle.
 - **HIGH vulnerabilities in the base image**: Trivy reports HIGH vulnerabilities in Debian packages of `python:3.12-slim`, most of them without a fix yet. They do not block the pipeline and are fixed by rebuilding the image when Debian publishes updates.
