@@ -59,7 +59,7 @@ def skip_reason(company: dict, item: dict) -> str | None:
     """
     Why this API result should NOT trigger an alert, or None if it should.
     - The API search matches substrings: 'free' also returns 'FreeComp'.
-    - 'free' is also a common word ('free data', 'James Free Jewelers'): when both
+    - 'free' is also a common word ('free data') or a family name: when both
       websites are known and differ, it is another company.
     """
     if _domain_matches(company, item):
@@ -116,8 +116,9 @@ def build_alert(company: dict, item: dict) -> tuple[str, str]:
     Plain text on purpose: no HTML, so nothing written by the attackers can be rendered.
     Only for results that passed skip_reason: a TO CHECK result is never emailed.
     """
-    if skip_reason(company, item):
-        raise ValueError(f"Not an alert: {skip_reason(company, item)}")
+    reason = skip_reason(company, item)
+    if reason:
+        raise ValueError(f"Not an alert: {reason}")
     victim = _one_line(item.get("victim") or item.get("post_title") or "unknown")
     criticality = company.get("criticality", "")
     prefix = f"[{criticality.upper()}] " if criticality else ""

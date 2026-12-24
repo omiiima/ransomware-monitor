@@ -8,7 +8,7 @@ def load_watchlist(path: str) -> list[dict]:
     """
     Load the companies to monitor.
     - .csv file: columns name, domain, criticality, contact (only name is required)
-    - any other file: one company name per line (old companies.txt format)
+    - any other file: plain text, one company name per line
     """
     if not path.lower().endswith(".csv"):
         with open(path, "r", encoding="utf-8") as f:

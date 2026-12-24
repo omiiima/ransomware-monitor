@@ -1,15 +1,15 @@
 import argparse
-from ransomware_monitor.api import search_by_name
-from ransomware_monitor.utils import parse_date, load_last_checked, get_recent_attacks, save_attacks_to_txt
-from ransomware_monitor.monitor import monitor_companies, setup_logging
-from ransomware_monitor.report import build_alert
-from ransomware_monitor.watchlist import load_watchlist
 import json
 
+from ransomware_monitor.api import search_by_name
+from ransomware_monitor.monitor import monitor_companies, setup_logging
+from ransomware_monitor.report import build_alert
+from ransomware_monitor.utils import get_recent_attacks, load_last_checked, parse_date, save_attacks_to_txt
+from ransomware_monitor.watchlist import load_watchlist
+
+
 def parse_cli_args():
-
     """Parse command line arguments and return args."""
-
     ap = argparse.ArgumentParser(description="ransomware.live search + monitoring helper")
 
     ap.add_argument("--search", help="Search company name")
@@ -21,13 +21,12 @@ def parse_cli_args():
     ap.add_argument("--log-file", help="With --monitor: also write the full text of each alert to this file")
     ap.add_argument("--interval", type=int, default=600)
     ap.add_argument("--limit", type=int, default=50)
-    ap.add_argument("--start_date", help="Start monitoring attacks from this date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)"
-    )
+    ap.add_argument("--start_date", help="Start monitoring attacks from this date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)")
 
     return ap.parse_args(), ap
 
-def run_search(args):
 
+def run_search(args):
     if args.search and args.recent:
         attacks = get_recent_attacks(args.search, limit=args.recent)
         if args.out:
@@ -38,15 +37,15 @@ def run_search(args):
         results = search_by_name(args.search, limit=args.limit)
         print(json.dumps(results, indent=2, ensure_ascii=False))
 
-def run_monitor(args):
 
+def run_monitor(args):
     setup_logging(args.log_file)
     companies = load_watchlist(args.monitor)
-    
+
     if args.start_date:
         start_date = parse_date(args.start_date)
     else:
-        start_date = load_last_checked() 
+        start_date = load_last_checked()
 
     monitor_companies(
         companies,
@@ -55,8 +54,8 @@ def run_monitor(args):
         limit=args.limit
     )
 
-def run_demo():
 
+def run_demo():
     company = {"name": "Example Corp", "domain": "example.com", "criticality": "high", "contact": "security@example.com"}
     item = {
         "victim": "Example Corp",
@@ -70,6 +69,7 @@ def run_demo():
     print(f"Subject: {subject}\n")
     print(body)
 
+
 def main():
     args, ap = parse_cli_args()
 
@@ -81,6 +81,7 @@ def main():
         run_monitor(args)
     else:
         ap.print_help()
+
 
 if __name__ == "__main__":
     main()

@@ -1,9 +1,9 @@
+import logging
+import os
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.utils import formataddr
-import ssl
-import os
-import logging
 
 log = logging.getLogger("alert")
 
@@ -13,6 +13,7 @@ EMAIL_ADDRESS = os.getenv("ALERT_EMAIL")
 EMAIL_PASSWORD = os.getenv("ALERT_EMAIL_PASSWORD")
 # Display name only: the address must stay the authenticated account (SPF, DKIM, DMARC)
 SENDER_NAME = "Ransomware Monitor"
+
 
 def send_alert_email(subject, body, to_email):
     msg = MIMEText(body, "plain", "utf-8")

@@ -121,7 +121,7 @@ Example Corp,example.com,high,security@example.com
 | Column | Required | Purpose |
 |---|---|---|
 | `name` | yes | Name searched on ransomware.live |
-| `domain` | no | Supplier's domain, used to confirm the match. Several domains (subsidiaries) are separated by `;`, for example `nissan-global.com;nissancapital.com` |
+| `domain` | no | Supplier's domain, used to confirm the match. Several domains (subsidiaries) are separated by `;`, for example `example.com;example-subsidiary.com` |
 | `criticality` | no | `low`, `medium`, `high` or `critical`, shown in the email subject; any other value is refused |
 | `contact` | no | Who to call at the supplier, shown in the actions |
 
@@ -144,8 +144,6 @@ Two kinds of results send **no email**: the monitor logs a `SKIP` line with the 
 - The name is only part of another word: `free` inside `FreeComp` or `Freedom Corp` (the API search matches substrings).
 - The supplier has a `domain`, the victim has a website, and the website is not on any of the supplier's domains. This removes companies that share a common word with the supplier, such as `free data` in a leak title or a family name used in another company's name.
 
-On a real run with a demo watchlist, 16 results were skipped and 3 alerts sent: see [docs/DEMO.md](docs/DEMO.md).
-
 ## Run with Docker
 
 ```bash
@@ -163,7 +161,7 @@ docker logs -f ransomware-monitor
 - Secrets are passed at run time with `--env-file` (write `KEY=value` without quotes and without spaces: unlike python-dotenv, Docker keeps them in the value).
 - `last_checked.json` is written to `/data`, a named volume that survives container restarts.
 - The watchlist is your data: it is mounted read-only at run time and never copied into the image. The file must be readable by the container user (uid 10001).
-- `--mount` is used instead of `-v` on purpose: if `watchlist.csv` does not exist, `--mount` refuses to start, while `-v` silently creates an empty directory owned by root and the tool fails with `IsADirectoryError`.
+- `--mount` is used instead of `-v`: if `watchlist.csv` is missing, it refuses to start instead of silently mounting an empty directory.
 
 ## Tests
 
@@ -177,7 +175,7 @@ The tests never call the real API and never send a real email: `requests`, SMTP 
 - **No alert is lost**: new victims are detected and old ones ignored; a failed email or API call is retried on the next cycle, even when a later alert succeeded; no duplicate once it is sent; `last_checked.json` and date parsing (`Z`, time zones, microseconds).
 - **False positives are filtered**: `free` does not alert for `FreeComp`, `free data` or a homonym with another website; subsidiaries are matched through several domains; each skipped result is logged with its reason.
 - **Attacker data is neutralized**: links, bare domains, `.onion` addresses and IPs are defanged; the subject stays on one line without control characters (no extra email header); the terminal never shows control codes or the full alert; a skipped result cannot be turned into an email.
-- **Secrets and transport are protected**: the API key never appears in error messages, even when `requests` fails before sending (a real case found while testing with Docker); a malformed key is refused without being shown; the SMTP certificate and host name are verified (the test fails if the check is removed); the email is encoded correctly with a fixed sender name.
+- **Secrets and transport are protected**: the API key never appears in error messages, even when `requests` fails before sending; a malformed key is refused without being shown; the SMTP certificate and host name are verified (the test fails if the check is removed); the email is encoded correctly with a fixed sender name.
 
 ## CI pipeline
 
@@ -199,7 +197,7 @@ The three jobs are chained with `needs`: a failing job stops the next ones.
 | `pip-audit` | the Python dependencies in `requirements.txt` | any known vulnerability is found |
 | `docker-scan` | the whole image: Debian packages, Python, pip | a **CRITICAL** vulnerability is found |
 
-Action versions checked on 2026-12-11, each pinned to a full commit SHA: `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, `pypa/gh-action-pip-audit` v1.1.0, `aquasecurity/trivy-action` v0.36.0 (Trivy v0.77.0).
+Every action is pinned to a full commit SHA, and Dependabot proposes updates for actions, Python packages and the Docker base image.
 
 ### Why only CRITICAL?
 
@@ -211,12 +209,11 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 
 ## Security choices
 
-- **Slim base image**: `python:3.12-slim` ships fewer system packages than the full image, so fewer vulnerabilities to scan and fix (123 MB image).
+- **Slim base image**: `python:3.12-slim` ships fewer system packages than the full image, so fewer vulnerabilities to scan and fix.
 - **Non-root user**: the tool runs as `appuser`. The code in `/app` belongs to root and cannot be modified by the process; it can only write to `/data`.
 - **No secret in the image or in Git**: secrets are passed at run time; `.dockerignore` is an allow-list, so a new secret file cannot slip into the build.
-- **API key in a header only**: the key is sent in `X-API-KEY`, never in the URL, so it does not end up in server logs or HTTP error messages.
-- **API key masked in errors**: some `requests` errors quote the header value. Every network error is rewritten with the key replaced by `[REDACTED]`, and the original error is kept out of the traceback. A key with spaces or control characters is refused before any request is sent.
-- **Pinned dependencies**: all 6 runtime packages are pinned, including the 4 indirect dependencies of `requests`, for reproducible builds and scans.
+- **API key protected**: the key is sent in the `X-API-KEY` header, never in the URL. Some `requests` errors quote header values, so every network error is rewritten with the key replaced by `[REDACTED]` and kept out of the traceback; a key with spaces or control characters is refused before any request is sent.
+- **Pinned dependencies**: every runtime package is pinned, including the indirect dependencies of `requests`, for reproducible builds and scans.
 - **Verified SMTP certificate**: `starttls` uses `ssl.create_default_context()`, so the mail server's certificate and host name are checked, and the connection has a 30-second timeout.
 - **Plain-text email on purpose**: no HTML, so nothing written by the attackers can be rendered (no hidden link, no tracking image, no fake button). The match level is shown with an emoji, in the subject and the body, always next to the word.
 - **Non-clickable links**: links, bare domains and IPv4 addresses from the leak site are defanged (`hxxps://leak[.]example`, `www[.]evil[.]example`, `203[.]0[.]113[.]5`), and the email subject is forced onto one line without control characters, so data written by the attackers cannot add an email header.

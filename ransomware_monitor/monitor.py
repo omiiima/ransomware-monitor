@@ -1,11 +1,12 @@
-import time
-from datetime import datetime, timedelta
-from ransomware_monitor.utils import extract_date, parse_date, save_last_checked
-from ransomware_monitor.api import search_by_name
-from ransomware_monitor.alert import send_alert_email
-from ransomware_monitor.report import build_alert, match_level, skip_reason
 import logging
 import os
+import time
+from datetime import datetime, timedelta
+
+from ransomware_monitor.alert import send_alert_email
+from ransomware_monitor.api import search_by_name
+from ransomware_monitor.report import build_alert, match_level, skip_reason
+from ransomware_monitor.utils import extract_date, parse_date, save_last_checked
 
 LAST_CHECK_FILE = "last_checked.json"
 
@@ -33,7 +34,6 @@ def _printable(text) -> str:
 
 
 def monitor_companies(companies: list[dict], start_date: datetime | None = None, interval: int = 600, limit: int = 50):
-    
     if start_date is None:
         last_checked = datetime.now() - timedelta(days=1)
     else:
@@ -41,16 +41,14 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
     log.info(f"Monitoring {len(companies)} companies since {last_checked.isoformat()}")
 
     try:
-        
         while True:
-
             all_sent = True
             newest_timestamp = last_checked
             sent = skipped = failed = 0
 
             for company in companies:
                 name = company["name"]
-                
+
                 try:
                     results = search_by_name(name, limit=limit)
                 except Exception as e:
@@ -61,7 +59,6 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                 for item in results:
                     attack_date = parse_date(extract_date(item))
                     if attack_date > last_checked:
-                        # Substring matches ('FreeComp') and other companies ('James Free Jewelers') are skipped
                         victim = _printable(item.get("victim") or item.get("post_title") or "unknown")
                         reason = skip_reason(company, item)
                         if reason:
@@ -74,7 +71,6 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                         level = match_level(company, item).split(" (")[0]
                         criticality = (company.get("criticality") or "-").upper()
 
-                        # Send email alert
                         if send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
                             log.info(f"SENT    [{criticality}] {level}: '{victim}' for '{name}'")
                             sent += 1
@@ -83,12 +79,10 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                             failed += 1
                             all_sent = False
 
-                        # Track the most recent timestamp seen
                         if attack_date > newest_timestamp:
                             newest_timestamp = attack_date
 
             # If an email failed, keep last_checked so the next cycle retries
-            # Save the most recent timestamp
             if all_sent:
                 last_checked = newest_timestamp
             save_last_checked(LAST_CHECK_FILE, last_checked)
@@ -98,4 +92,3 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
 
     except KeyboardInterrupt:
         log.info("Monitor stopped.")
-
