@@ -160,7 +160,7 @@ docker run -d --name ransomware-monitor \
 docker logs -f ransomware-monitor
 ```
 
-- Secrets are passed at run time with `--env-file` (write `KEY=value` without quotes).
+- Secrets are passed at run time with `--env-file` (write `KEY=value` without quotes and without spaces: unlike python-dotenv, Docker keeps them in the value).
 - `last_checked.json` is written to `/data`, a named volume that survives container restarts.
 - The watchlist is your data: it is mounted read-only at run time and never copied into the image. The file must be readable by the container user (uid 10001).
 - `--mount` is used instead of `-v` on purpose: if `watchlist.csv` does not exist, `--mount` refuses to start, while `-v` silently creates an empty directory owned by root and the tool fails with `IsADirectoryError`.
@@ -177,7 +177,7 @@ The tests never call the real API and never send a real email: `requests`, SMTP 
 - **No alert is lost**: new victims are detected and old ones ignored; a failed email or API call is retried on the next cycle, even when a later alert succeeded; no duplicate once it is sent; `last_checked.json` and date parsing (`Z`, time zones, microseconds).
 - **False positives are filtered**: `free` does not alert for `FreeComp`, `free data` or a homonym with another website; subsidiaries are matched through several domains; each skipped result is logged with its reason.
 - **Attacker data is neutralized**: links, bare domains, `.onion` addresses and IPs are defanged; the subject stays on one line without control characters (no extra email header); the terminal never shows control codes or the full alert; a skipped result cannot be turned into an email.
-- **Secrets and transport are protected**: the API key never appears in error messages; the SMTP certificate and host name are verified (the test fails if the check is removed); the email is encoded correctly with a fixed sender name.
+- **Secrets and transport are protected**: the API key never appears in error messages, even when `requests` fails before sending (a real case found while testing with Docker); a malformed key is refused without being shown; the SMTP certificate and host name are verified (the test fails if the check is removed); the email is encoded correctly with a fixed sender name.
 
 ## CI pipeline
 
@@ -214,7 +214,8 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 - **Slim base image**: `python:3.12-slim` ships fewer system packages than the full image, so fewer vulnerabilities to scan and fix (123 MB image).
 - **Non-root user**: the tool runs as `appuser`. The code in `/app` belongs to root and cannot be modified by the process; it can only write to `/data`.
 - **No secret in the image or in Git**: secrets are passed at run time; `.dockerignore` is an allow-list, so a new secret file cannot slip into the build.
-- **API key in a header only**: the key is sent in `X-API-KEY`, never in the URL, so it cannot leak into logs or error messages.
+- **API key in a header only**: the key is sent in `X-API-KEY`, never in the URL, so it does not end up in server logs or HTTP error messages.
+- **API key masked in errors**: some `requests` errors quote the header value. Every network error is rewritten with the key replaced by `[REDACTED]`, and the original error is kept out of the traceback. A key with spaces or control characters is refused before any request is sent.
 - **Pinned dependencies**: all 6 runtime packages are pinned, including the 4 indirect dependencies of `requests`, for reproducible builds and scans.
 - **Verified SMTP certificate**: `starttls` uses `ssl.create_default_context()`, so the mail server's certificate and host name are checked, and the connection has a 30-second timeout.
 - **Plain-text email on purpose**: no HTML, so nothing written by the attackers can be rendered (no hidden link, no tracking image, no fake button). The match level is shown with an emoji, in the subject and the body, always next to the word.
