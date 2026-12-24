@@ -23,24 +23,23 @@ The repository also contains a secured CI pipeline (GitHub Actions): unit tests,
 
 ```
 .
-├── .github/workflows/ci.yml   # CI pipeline: tests -> pip-audit -> image build + Trivy
-├── alert.py                   # Sends email alerts (SMTP), returns True or False
-├── api.py                     # ransomware.live API client
-├── main.py                    # Command-line interface
-├── monitor.py                 # Monitoring loop
-├── report.py                  # Readable alert: match level, defanged links, actions
-├── watchlist.py               # Loads the watchlist (.csv, or .txt with one name per line)
-├── utils.py                   # Date parsing, last_checked.json, text export
-├── tests/                     # pytest suite (fake API and fake mail server)
+├── main.py                    # Command-line interface (entry point)
+├── ransomware_monitor/        # Application code
+│   ├── api.py                 # ransomware.live API client
+│   ├── watchlist.py           # Loads the watchlist (.csv, or .txt with one name per line)
+│   ├── report.py              # Readable alert: match level, defanged links, actions
+│   ├── alert.py               # Sends email alerts (SMTP), returns True or False
+│   ├── monitor.py             # Monitoring loop and terminal output
+│   └── utils.py               # Date parsing, last_checked.json, text export
+├── tests/                     # pytest suite, one file per module (fake API and fake mail server)
+├── docs/                      # DEMO.md (real run), CI-DEMO.md (blocked pipeline), screenshots
+├── watchlist.example.csv      # Watchlist template (fictional suppliers)
+├── .env.example               # Template for the environment variables
 ├── Dockerfile                 # python:3.12-slim image, non-root user
 ├── .dockerignore              # Allow-list of files sent to the Docker build
 ├── requirements.txt           # Runtime dependencies, all pinned
 ├── requirements-dev.txt       # Runtime dependencies + pytest
-├── .env.example               # Template for the environment variables
-├── companies.txt              # Companies to monitor (names only)
-├── watchlist.example.csv      # Watchlist template (fictional suppliers)
-├── output_attacks.txt         # Example output (fictional data)
-└── docs/                      # DEMO.md (real run), CI-DEMO.md (blocked pipeline), screenshots
+└── .github/                   # CI pipeline (tests -> pip-audit -> image build + Trivy) and Dependabot
 ```
 
 ## Installation
@@ -83,10 +82,10 @@ Search the 5 most recent attacks against a company:
 python main.py --search "nissan" --recent 5 --out results.txt
 ```
 
-Monitor the companies listed in `companies.txt` every 10 minutes:
+Monitor the suppliers listed in `watchlist.csv` every 10 minutes (see [Watchlist format](#watchlist-format)):
 
 ```bash
-python main.py --monitor companies.txt --interval 600 --start_date 2025-11-22T00:00:00
+python main.py --monitor watchlist.csv --interval 600 --start_date 2025-11-22T00:00:00
 ```
 
 The terminal shows one short line per event, for example:
@@ -107,7 +106,7 @@ To keep the full text of every alert, add `--log-file alerts.log`. The file cont
 
 ### Watchlist format
 
-`--monitor` also accepts a CSV file. Copy the template and add your suppliers:
+`--monitor` takes a CSV file (a plain text file with one company name per line also works). Copy the template and add your suppliers:
 
 ```bash
 cp watchlist.example.csv watchlist.csv
@@ -155,14 +154,16 @@ docker build -t ransomware-monitor .
 docker run -d --name ransomware-monitor \
   --env-file .env \
   -v ransomware-data:/data \
-  ransomware-monitor --monitor /app/companies.txt --interval 600
+  --mount type=bind,source="$PWD/watchlist.csv",target=/app/watchlist.csv,readonly \
+  ransomware-monitor --monitor /app/watchlist.csv --interval 600 --log-file /data/alerts.log
 
 docker logs -f ransomware-monitor
 ```
 
 - Secrets are passed at run time with `--env-file` (write `KEY=value` without quotes).
 - `last_checked.json` is written to `/data`, a named volume that survives container restarts.
-- To change the list without rebuilding: `-v "$PWD/companies.txt:/app/companies.txt:ro"`.
+- The watchlist is your data: it is mounted read-only at run time and never copied into the image. The file must be readable by the container user (uid 10001).
+- `--mount` is used instead of `-v` on purpose: if `watchlist.csv` does not exist, `--mount` refuses to start, while `-v` silently creates an empty directory owned by root and the tool fails with `IsADirectoryError`.
 
 ## Tests
 
