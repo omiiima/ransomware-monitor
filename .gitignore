@@ -16,3 +16,10 @@ last_checked.json
 
 # Real search results
 results.txt
+
+# Real watchlist (supplier names and contacts)
+watchlist.csv
+
+# Personal review notes
+ASSESSMENT.md
+TODO.md

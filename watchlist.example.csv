@@ -1,0 +1,4 @@
+name,domain,criticality,contact
+Example Corp,example.com,high,security@example.com
+Example Logistics,example.net,medium,
+Example Cloud,,low,it-team@example.org
