@@ -1,14 +1,14 @@
-import json
 import time
 from datetime import datetime, timedelta
 from utils import extract_date, parse_date, save_last_checked
 from api import search_by_name
 from alert import send_alert_email
+from report import build_alert, is_relevant
 import os
 
 LAST_CHECK_FILE = "last_checked.json"
 
-def monitor_companies(names: list[str], start_date: datetime | None = None, interval: int = 600, limit: int = 50):
+def monitor_companies(companies: list[dict], start_date: datetime | None = None, interval: int = 600, limit: int = 50):
     
     if start_date is None:
         last_checked = datetime.now() - timedelta(days=1)
@@ -23,7 +23,8 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
             all_sent = True
             newest_timestamp = last_checked
 
-            for name in names:
+            for company in companies:
+                name = company["name"]
                 
                 try:
                     results = search_by_name(name, limit=limit)
@@ -35,16 +36,20 @@ def monitor_companies(names: list[str], start_date: datetime | None = None, inte
                 for item in results:
                     attack_date = parse_date(extract_date(item))
                     if attack_date > last_checked:
+                        # The API matches substrings: 'free' also returns 'FreeComp'
+                        if not is_relevant(company, item):
+                            print(f"[SKIP] '{item.get('victim') or item.get('post_title')}' does not match '{name}'")
+                            continue
+
                         print("="*80)
                         print(f"NEW VICTIM for '{name}' — {attack_date}")
-                        print(json.dumps(item, indent=2, ensure_ascii=False))
+                        subject, body = build_alert(company, item)
+                        print(subject)
+                        print(body)
                         print("="*80)
 
                         # Send email alert
                         
-                        victim = item.get("victim") or item.get("post_title", "unknown")
-                        subject = f"New ransomware victim detected: {victim}"
-                        body = json.dumps(item, indent=2, ensure_ascii=False)
                         if not send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
                             all_sent = False
 
