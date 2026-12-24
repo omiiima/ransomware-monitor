@@ -187,9 +187,10 @@ flowchart LR
     D --> E{Trivy<br/>CRITICAL?}
     E -- no --> F[pipeline green]
     E -- yes --> G[pipeline red<br/>exit-code 1]
+    A --> H[secret-scan<br/>gitleaks]
 ```
 
-The three jobs are chained with `needs`: a failing job stops the next ones.
+`tests`, `pip-audit` and `docker-scan` are chained with `needs`: a failing job stops the next ones. `secret-scan` runs in parallel, so a leaked secret is reported even when the tests fail.
 
 | Job | What it checks | Fails when |
 |---|---|---|
@@ -213,6 +214,7 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 - **Slim base image**: `python:3.12-slim` ships fewer system packages than the full image, so fewer vulnerabilities to scan and fix.
 - **Non-root user**: the tool runs as `appuser`. The code in `/app` belongs to root and cannot be modified by the process; it can only write to `/data`.
 - **No secret in the image or in Git**: secrets are passed at run time; `.dockerignore` is an allow-list, so a new secret file cannot slip into the build.
+- **Secrets scanned in CI**: gitleaks scans the whole Git history, with secrets redacted in the logs; the binary is checked against its SHA-256 before it runs.
 - **API key protected**: the key is sent in the `X-API-KEY` header, never in the URL. Some `requests` errors quote header values, so every network error is rewritten with the key replaced by `[REDACTED]` and kept out of the traceback; a key with spaces or control characters is refused before any request is sent.
 - **Pinned dependencies**: every runtime package is pinned, including the indirect dependencies of `requests`, for reproducible builds and scans.
 - **Verified SMTP certificate**: `starttls` uses `ssl.create_default_context()`, so the mail server's certificate and host name are checked, and the connection has a 30-second timeout.
