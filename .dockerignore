@@ -1,6 +1,7 @@
 # Allow-list: send only what the image needs to the Docker build.
-# Everything else (.env, .git, .venv, tests, BRIEF.md...) stays out.
+# Everything else (.env, .git, .venv, tests, docs, BRIEF.md...) stays out.
 *
-!*.py
+!main.py
+!ransomware_monitor/
 !requirements.txt
-!companies.txt
+**/__pycache__

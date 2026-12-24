@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-import monitor
+from ransomware_monitor import monitor
 
 START = datetime(2025, 1, 1)
 

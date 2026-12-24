@@ -1,6 +1,6 @@
 import pytest
 
-from watchlist import load_watchlist
+from ransomware_monitor.watchlist import load_watchlist
 
 
 def test_watchlist_csv(tmp_path):

@@ -1,4 +1,4 @@
-import alert
+from ransomware_monitor import alert
 
 
 class FakeSMTP:

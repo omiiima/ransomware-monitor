@@ -11,9 +11,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY *.py companies.txt ./
+# Code only: the watchlist is your data, it is mounted at run time (see README)
+COPY main.py ./
+COPY ransomware_monitor/ ./ransomware_monitor/
 
-# Run as an unprivileged user. /data holds last_checked.json and results (a volume).
+# Run as an unprivileged user. /data holds last_checked.json, the watchlist and logs (a volume).
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir /data \
     && chown appuser /data

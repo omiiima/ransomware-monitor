@@ -1,20 +1,21 @@
-
 from datetime import datetime, timedelta, timezone
-from api import search_by_name
 
+from ransomware_monitor.api import search_by_name
 
 LAST_CHECK_FILE = "last_checked.json"
 
-def extract_date(item : dict) -> str:
+
+def extract_date(item: dict) -> str | None:
     """
     Returns the date string from the item using known common fields.
     """
     for key in ("date", "discovered", "discovery_date", "published"):
         if key in item:
             return item[key]
-    return
+    return None
 
-def parse_date(date_str : str) -> datetime :
+
+def parse_date(date_str: str | None) -> datetime:
     """
     Try multiple formats. Fallback returns minimal date.
     """
@@ -22,18 +23,18 @@ def parse_date(date_str : str) -> datetime :
         return datetime.min
 
     formats = [
-        "%Y-%m-%d",               # just date
-        "%Y-%m-%dT%H:%M:%S",      # ISO without microseconds
-        "%Y-%m-%d %H:%M:%S",      # datetime without microseconds
-        "%Y-%m-%d %H:%M:%S.%f",   # datetime with microseconds
-        "%Y/%m/%d"                # alternative date format
+        "%Y-%m-%d",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y/%m/%d",
     ]
 
-    try :
-        fmt = datetime.fromisoformat(date_str)
-        if fmt.tzinfo is not None:
-            fmt = fmt.astimezone(timezone.utc).replace(tzinfo=None)
-        return fmt
+    try:
+        parsed = datetime.fromisoformat(date_str)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
     except ValueError:
         pass
 
@@ -43,23 +44,18 @@ def parse_date(date_str : str) -> datetime :
         except ValueError:
             continue
 
-    # fallback
+    # Unknown format: treated as very old, so it never triggers an alert
     return datetime.min
+
 
 def get_recent_attacks(name: str, limit: int = 50) -> list[dict]:
     """
     Returns the N most recent attacks for a company.
     """
     results = search_by_name(name, limit=50)
-
-    # Sort by parsed date
-    results_sorted = sorted(
-        results,
-        key=lambda x: parse_date(extract_date(x)),
-        reverse=True
-    )
-
+    results_sorted = sorted(results, key=lambda x: parse_date(extract_date(x)), reverse=True)
     return results_sorted[:limit]
+
 
 def save_attacks_to_txt(attacks: list[dict], out_file: str):
     """
@@ -82,6 +78,7 @@ def save_attacks_to_txt(attacks: list[dict], out_file: str):
 
     print(f"[OK] Saved {len(attacks)} attacks to '{out_file}'")
 
+
 def load_last_checked(path: str = LAST_CHECK_FILE) -> datetime:
     """
     Load the last checked timestamp from a file.
@@ -98,7 +95,7 @@ def load_last_checked(path: str = LAST_CHECK_FILE) -> datetime:
     return datetime.now() - timedelta(days=1)
 
 
-def save_last_checked(path: str = LAST_CHECK_FILE, ts: datetime = None):
+def save_last_checked(path: str = LAST_CHECK_FILE, ts: datetime | None = None):
     """
     Save the last checked timestamp to a file.
     """
