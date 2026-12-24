@@ -20,6 +20,9 @@ results.txt
 # Real watchlist (supplier names and contacts)
 watchlist.csv
 
+# Alert logs (--log-file): contain supplier names
+*.log
+
 # Personal review notes
 ASSESSMENT.md
 TODO.md

@@ -1,7 +1,7 @@
 import argparse
 from api import search_by_name
 from utils import parse_date, load_last_checked, get_recent_attacks, save_attacks_to_txt
-from monitor import monitor_companies
+from monitor import monitor_companies, setup_logging
 from report import build_alert
 from watchlist import load_watchlist
 import json
@@ -18,6 +18,7 @@ def parse_cli_args():
 
     ap.add_argument("--monitor", help="File with list of companies to monitor (.csv or .txt)")
     ap.add_argument("--demo", action="store_true", help="Print an example alert (fictional data, no API key, no email)")
+    ap.add_argument("--log-file", help="With --monitor: also write the full text of each alert to this file")
     ap.add_argument("--interval", type=int, default=600)
     ap.add_argument("--limit", type=int, default=50)
     ap.add_argument("--start_date", help="Start monitoring attacks from this date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)"
@@ -39,6 +40,7 @@ def run_search(args):
 
 def run_monitor(args):
 
+    setup_logging(args.log_file)
     companies = load_watchlist(args.monitor)
     
     if args.start_date:

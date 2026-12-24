@@ -39,3 +39,14 @@ def test_send_alert_email_returns_false_when_server_is_down(monkeypatch):
 
     monkeypatch.setattr(alert.smtplib, "SMTP", broken_smtp)
     assert alert.send_alert_email("Subject", "Body", "me@example.com") is False
+
+
+def test_email_has_fixed_sender_name_and_encodes_emojis(monkeypatch):
+    monkeypatch.setattr(FakeSMTP, "messages", [])
+    monkeypatch.setattr(alert.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(alert, "EMAIL_ADDRESS", "bot@example.com")
+    assert alert.send_alert_email("🔴 [HIGH] Alert", "🔴 CONFIRMED", "me@example.com") is True
+    message = FakeSMTP.messages[0]
+    assert message["From"] == "Ransomware Monitor <bot@example.com>"
+    raw = message.as_bytes()  # what is really sent: must encode without error
+    assert b"=?utf-8?" in raw  # the subject is encoded for mail servers (RFC 2047)

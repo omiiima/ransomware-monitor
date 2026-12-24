@@ -4,8 +4,8 @@ from utils import extract_date
 
 
 def _one_line(text) -> str:
-    """Collapse any text to a single line (no header injection in the subject)."""
-    return " ".join(str(text).split())
+    """Collapse any text to a single line, without control characters (no header injection in the subject)."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())
 
 
 def _host(value: str) -> str:
@@ -82,34 +82,44 @@ def match_level(company: dict, item: dict) -> str:
     return f"TO CHECK (name '{company.get('name', '')}' only found inside another word)"
 
 
+# One colour = one meaning: how sure the match is. The word is always written next to it.
+LEVELS = {
+    "CONFIRMED": ("🔴", "your supplier {name} is listed as a ransomware victim"),
+    "PROBABLE": ("🟠", "a ransomware victim has the same name as your supplier {name}"),
+    "TO CHECK": ("⚪", "a ransomware victim may be your supplier {name}"),
+}
+RULE = "-" * 60
+
+
 def build_alert(company: dict, item: dict) -> tuple[str, str]:
-    """Build a readable email (subject, body) for one new victim."""
+    """
+    Build a readable plain-text email (subject, body) for one new victim.
+    Plain text on purpose: no HTML, so nothing written by the attackers can be rendered.
+    """
     victim = _one_line(item.get("victim") or item.get("post_title") or "unknown")
     criticality = company.get("criticality", "")
     prefix = f"[{criticality.upper()}] " if criticality else ""
-    subject = f"{prefix}New ransomware victim detected: {victim}"
 
     level = match_level(company, item)
+    short_level = level.split(" (")[0]
+    icon, headline = LEVELS[short_level]
+    subject = f"{icon} {prefix}New ransomware victim detected: {victim}"
+
     group = item.get("group") or item.get("group_name") or "unknown"
     website = item.get("website") or item.get("domain") or ""
     leak_url = item.get("url") or item.get("post_url") or ""
 
     lines = [
-        f"Supplier in your watchlist: {company['name']}",
-        f"Criticality: {criticality or 'not set'}",
-        f"Match: {level}",
+        f"{icon} {short_level}: {headline.format(name=company['name'])}",
+        RULE,
+        f"Supplier: {company['name']}",
+        f"Criticality: {criticality.upper() or 'not set'}",
+        f"Match: {icon} {defang(level)}",
         "",
-        f"Victim: {defang(victim)}",
-        f"Claimed by: {defang(_one_line(group))}",
-        f"Discovered: {extract_date(item) or 'unknown'}",
-        f"Victim website: {_host(website).replace('.', '[.]') or 'unknown'}",
-        f"Leak site: {defang(leak_url) or 'unknown'}",
-        f"Description: {defang(item.get('description') or 'none')}",
-        "",
-        "What to do:",
+        "WHAT TO DO",
     ]
 
-    if level.startswith("TO CHECK"):
+    if short_level == "TO CHECK":
         lines += [
             "1. First check that this is really your company: compare the victim name",
             "   and website with your supplier before raising an alert.",
@@ -123,5 +133,20 @@ def build_alert(company: dict, item: dict) -> tuple[str, str]:
             "3. Watch for phishing that uses this supplier's name or stolen data.",
         ]
 
-    lines += ["", "Links are defanged (hxxp, [.]): do not open them from this email."]
+    lines += [
+        "",
+        "DETAILS FROM THE LEAK SITE (written by the attackers, not verified)",
+        f"Victim: {defang(victim)}",
+        f"Claimed by: {defang(_one_line(group))}",
+        f"Discovered: {extract_date(item) or 'unknown'}",
+        f"Victim website: {_host(website).replace('.', '[.]') or 'unknown'}",
+        f"Leak site: {defang(leak_url) or 'unknown'}",
+        f"Description: {defang(item.get('description') or 'none')}",
+        "",
+        RULE,
+        "Links are defanged (hxxp, [.]): do not open them from this email.",
+        "A CONFIRMED match means the leak site lists your supplier's domain,",
+        "not that the attack itself is verified.",
+        "Match levels: 🔴 CONFIRMED  🟠 PROBABLE  ⚪ TO CHECK",
+    ]
     return subject, "\n".join(lines)

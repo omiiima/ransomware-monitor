@@ -3,10 +3,34 @@ from datetime import datetime, timedelta
 from utils import extract_date, parse_date, save_last_checked
 from api import search_by_name
 from alert import send_alert_email
-from report import build_alert, is_relevant
+from report import build_alert, is_relevant, match_level
+import logging
 import os
 
 LAST_CHECK_FILE = "last_checked.json"
+
+# Terminal: one short line per event. Full alerts: only in the --log-file, if given.
+log = logging.getLogger("monitor")
+alert_log = logging.getLogger("alerts")
+alert_log.setLevel(logging.INFO)
+alert_log.propagate = False
+alert_log.addHandler(logging.NullHandler())
+
+
+def setup_logging(log_file: str | None = None):
+    """Short lines in the terminal; the full text of each alert in log_file (optional)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    if log_file:
+        handler = logging.FileHandler(log_file, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s\n%(message)s\n" + "=" * 80))
+        alert_log.addHandler(handler)
+        log.info(f"Full alerts are written to {log_file}")
+
+
+def _printable(text) -> str:
+    """Remove control characters (e.g. ANSI escapes) from API data before writing it to the terminal."""
+    return "".join(c for c in str(text) if c.isprintable())
+
 
 def monitor_companies(companies: list[dict], start_date: datetime | None = None, interval: int = 600, limit: int = 50):
     
@@ -14,7 +38,7 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
         last_checked = datetime.now() - timedelta(days=1)
     else:
         last_checked = start_date
-    print(f"Monitoring attacks since {last_checked.isoformat()}")
+    log.info(f"Monitoring {len(companies)} companies since {last_checked.isoformat()}")
 
     try:
         
@@ -22,6 +46,7 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
 
             all_sent = True
             newest_timestamp = last_checked
+            sent = skipped = failed = 0
 
             for company in companies:
                 name = company["name"]
@@ -29,7 +54,7 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                 try:
                     results = search_by_name(name, limit=limit)
                 except Exception as e:
-                    print(f"[Error] {name}: {e}")
+                    log.error(f"API search failed for '{name}', will retry next cycle: {e}")
                     all_sent = False
                     continue
 
@@ -37,20 +62,24 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                     attack_date = parse_date(extract_date(item))
                     if attack_date > last_checked:
                         # The API matches substrings: 'free' also returns 'FreeComp'
+                        victim = _printable(item.get("victim") or item.get("post_title") or "unknown")
                         if not is_relevant(company, item):
-                            print(f"[SKIP] '{item.get('victim') or item.get('post_title')}' does not match '{name}'")
+                            log.info(f"SKIP    '{victim}' does not match '{name}' (false positive)")
+                            skipped += 1
                             continue
 
-                        print("="*80)
-                        print(f"NEW VICTIM for '{name}' — {attack_date}")
                         subject, body = build_alert(company, item)
-                        print(subject)
-                        print(body)
-                        print("="*80)
+                        alert_log.info(f"{subject}\n\n{body}")
+                        level = match_level(company, item).split(" (")[0]
+                        criticality = (company.get("criticality") or "-").upper()
 
                         # Send email alert
-                        
-                        if not send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
+                        if send_alert_email(subject, body, to_email=os.getenv("ALERT_RECIPIENT")):
+                            log.info(f"SENT    [{criticality}] {level}: '{victim}' for '{name}'")
+                            sent += 1
+                        else:
+                            log.error(f"FAILED  [{criticality}] {level}: '{victim}' for '{name}', will retry next cycle")
+                            failed += 1
                             all_sent = False
 
                         # Track the most recent timestamp seen
@@ -62,10 +91,10 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
             if all_sent:
                 last_checked = newest_timestamp
             save_last_checked(LAST_CHECK_FILE, last_checked)
-
+            log.info(f"Cycle done: {sent} sent, {skipped} skipped, {failed} failed. Next check in {interval}s")
 
             time.sleep(interval)
 
     except KeyboardInterrupt:
-        print("Monitor stopped.")
+        log.info("Monitor stopped.")
 

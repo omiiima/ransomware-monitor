@@ -1,17 +1,23 @@
 import smtplib
 from email.mime.text import MIMEText
+from email.utils import formataddr
 import ssl
 import os
+import logging
+
+log = logging.getLogger("alert")
 
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
 EMAIL_ADDRESS = os.getenv("ALERT_EMAIL")
 EMAIL_PASSWORD = os.getenv("ALERT_EMAIL_PASSWORD")
+# Display name only: the address must stay the authenticated account (SPF, DKIM, DMARC)
+SENDER_NAME = "Ransomware Monitor"
 
 def send_alert_email(subject, body, to_email):
-    msg = MIMEText(body)
+    msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"] = " ".join(subject.split())
-    msg["From"] = EMAIL_ADDRESS
+    msg["From"] = formataddr((SENDER_NAME, EMAIL_ADDRESS or ""))
     msg["To"] = to_email
 
     try:
@@ -19,8 +25,7 @@ def send_alert_email(subject, body, to_email):
             server.starttls(context=ssl.create_default_context())
             server.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
             server.send_message(msg)
-        print(f"[OK] Email alert sent to {to_email}")
         return True
     except Exception as e:
-        print(f"[ERROR] Failed to send alert email: {e}")
+        log.error(f"Failed to send alert email: {e}")
         return False

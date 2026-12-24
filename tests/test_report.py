@@ -31,7 +31,7 @@ def test_is_relevant(company, item, expected):
 
 def test_alert_is_readable_and_has_actions():
     subject, body = build_alert(COMPANY, {"victim": "Free", "website": "free.fr", "group": "example-group"})
-    assert subject == "[HIGH] New ransomware victim detected: Free"
+    assert subject == "🔴 [HIGH] New ransomware victim detected: Free"
     assert "Claimed by: example-group" in body
     assert "1. Call your contact" in body
     assert "{" not in body  # no more raw JSON
@@ -79,3 +79,15 @@ def test_bare_domains_and_ips_are_not_clickable():
     assert "203[.]0[.]113[.]5" in body
     assert "evil.example" not in body and "203.0.113.5" not in body
     assert "Data stolen. Mirrors:" in body  # normal sentences are not changed
+
+
+def test_match_line_is_defanged():
+    # The victim's website comes from the leak site: it must not be clickable either
+    _, body = build_alert(COMPANY, {"victim": "Free", "website": "https://www.free.fr"})
+    assert "Match: 🔴 CONFIRMED (website www[.]free[.]fr is on free[.]fr)" in body
+    assert "www.free.fr" not in body
+
+
+def test_control_characters_are_removed_from_subject():
+    subject, _ = build_alert(COMPANY, {"victim": "Free\x1b[2J\x00"})
+    assert subject == "🟠 [HIGH] New ransomware victim detected: Free [2J"
