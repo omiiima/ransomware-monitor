@@ -1,6 +1,6 @@
 import pytest
 
-from report import build_alert, is_relevant, match_level
+from ransomware_monitor.report import build_alert, is_relevant, match_level
 
 COMPANY = {"name": "Free", "domain": "free.fr", "criticality": "high", "contact": "soc@free.example"}
 NISSAN = {"name": "Nissan", "domain": "nissan-global.com;nissancapital.com"}  # several domains

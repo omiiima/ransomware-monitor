@@ -1,6 +1,6 @@
 
 from datetime import datetime, timedelta, timezone
-from api import search_by_name
+from ransomware_monitor.api import search_by_name
 
 
 LAST_CHECK_FILE = "last_checked.json"

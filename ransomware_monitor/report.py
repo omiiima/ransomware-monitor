@@ -1,6 +1,6 @@
 import re
 from urllib.parse import urlsplit
-from utils import extract_date
+from ransomware_monitor.utils import extract_date
 
 
 def _one_line(text) -> str:

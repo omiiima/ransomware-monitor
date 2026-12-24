@@ -1,9 +1,9 @@
 import time
 from datetime import datetime, timedelta
-from utils import extract_date, parse_date, save_last_checked
-from api import search_by_name
-from alert import send_alert_email
-from report import build_alert, match_level, skip_reason
+from ransomware_monitor.utils import extract_date, parse_date, save_last_checked
+from ransomware_monitor.api import search_by_name
+from ransomware_monitor.alert import send_alert_email
+from ransomware_monitor.report import build_alert, match_level, skip_reason
 import logging
 import os
 

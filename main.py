@@ -1,9 +1,9 @@
 import argparse
-from api import search_by_name
-from utils import parse_date, load_last_checked, get_recent_attacks, save_attacks_to_txt
-from monitor import monitor_companies, setup_logging
-from report import build_alert
-from watchlist import load_watchlist
+from ransomware_monitor.api import search_by_name
+from ransomware_monitor.utils import parse_date, load_last_checked, get_recent_attacks, save_attacks_to_txt
+from ransomware_monitor.monitor import monitor_companies, setup_logging
+from ransomware_monitor.report import build_alert
+from ransomware_monitor.watchlist import load_watchlist
 import json
 
 def parse_cli_args():

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from utils import load_last_checked, parse_date, save_last_checked
+from ransomware_monitor.utils import load_last_checked, parse_date, save_last_checked
 
 
 def test_parse_date_accepts_iso_date_with_z():

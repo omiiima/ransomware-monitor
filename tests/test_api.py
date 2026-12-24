@@ -3,7 +3,7 @@ import json
 import pytest
 import requests
 
-import api
+from ransomware_monitor import api
 
 FAKE_KEY = "FAKE-KEY-123"
 
