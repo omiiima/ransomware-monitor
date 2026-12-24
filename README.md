@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/omiiima/ransomware-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/omiiima/ransomware-monitor/actions/workflows/ci.yml)
 
+ransomware.live lists the companies ransomware groups claim to have hit; this tool emails you when one of them looks like your supplier, with how sure the match is and what to do first.
+
 ## Description
 
 `ransomware_monitor` is a Python tool for ransomware threat intelligence, built on the [ransomware.live](https://www.ransomware.live/) Pro API. It searches past attacks against a company, and monitors a list of companies to send an email alert when a new victim is published.
@@ -11,7 +13,8 @@ The repository also contains a secured CI pipeline (GitHub Actions): unit tests,
 ## How it works
 
 1. **Search past attacks (`--search`)**: queries `/victims/search` and prints the results, or saves the N most recent ones to a text file.
-2. **Monitor companies (`--monitor`)**: every `--interval` seconds, searches each company in the list and sends an email for each victim discovered after the last check.
+2. **Monitor companies (`--monitor`)**: every `--interval` seconds, searches each company in the list and sends an email for each matching victim discovered after the last check.
+   - The API search matches substrings, so `free` also returns `FreeComp`. A result only triggers an alert if the supplier name is a whole word of the victim name, or if the victim's website is on the supplier's domain.
    - The last check time is stored in `last_checked.json`, so restarting the tool does not resend old alerts.
    - The check time only moves forward when **every** API call and email of the cycle succeeded. If one fails, the next cycle retries: an alert may be sent twice, but it is never lost (*at-least-once* delivery).
    - Dates come from the `discovered` field (when ransomware.live first saw the listing), so a victim published late is still detected.
@@ -25,6 +28,8 @@ The repository also contains a secured CI pipeline (GitHub Actions): unit tests,
 ├── api.py                     # ransomware.live API client
 ├── main.py                    # Command-line interface
 ├── monitor.py                 # Monitoring loop
+├── report.py                  # Readable alert: match level, defanged links, actions
+├── watchlist.py               # Loads the watchlist (.csv, or .txt with one name per line)
 ├── utils.py                   # Date parsing, last_checked.json, text export
 ├── tests/                     # pytest suite (fake API and fake mail server)
 ├── Dockerfile                 # python:3.12-slim image, non-root user
@@ -32,7 +37,8 @@ The repository also contains a secured CI pipeline (GitHub Actions): unit tests,
 ├── requirements.txt           # Runtime dependencies, all pinned
 ├── requirements-dev.txt       # Runtime dependencies + pytest
 ├── .env.example               # Template for the environment variables
-├── companies.txt              # Companies to monitor
+├── companies.txt              # Companies to monitor (names only)
+├── watchlist.example.csv      # Watchlist template (fictional suppliers)
 ├── output_attacks.txt         # Example output (fictional data)
 └── docs/                      # Screenshots of the CI blocking demo
 ```
@@ -64,6 +70,14 @@ cp .env.example .env
 
 ## Usage
 
+Print an example alert, with fictional data (no API key, no email sent):
+
+```bash
+python main.py --demo
+```
+
+![Alert email](docs/alert-email.png)
+
 Search the 5 most recent attacks against a company:
 
 ```bash
@@ -75,6 +89,35 @@ Monitor the companies listed in `companies.txt` every 10 minutes:
 ```bash
 python main.py --monitor companies.txt --interval 600 --start_date 2025-11-22T00:00:00
 ```
+
+### Watchlist format
+
+`--monitor` also accepts a CSV file. Copy the template and add your suppliers:
+
+```bash
+cp watchlist.example.csv watchlist.csv
+python main.py --monitor watchlist.csv
+```
+
+```
+name,domain,criticality,contact
+Example Corp,example.com,high,security@example.com
+```
+
+| Column | Required | Purpose |
+|---|---|---|
+| `name` | yes | Name searched on ransomware.live |
+| `domain` | no | Supplier's domain, used to confirm the match |
+| `criticality` | no | `low`, `medium`, `high` or `critical`, shown in the email subject; any other value is refused |
+| `contact` | no | Who to call at the supplier, shown in the actions |
+
+Each alert gets a match level:
+
+- **CONFIRMED**: the victim's website is on the supplier's domain (or one of its subdomains).
+- **PROBABLE**: no website to compare, but the supplier name appears as a whole word in the victim name.
+- **TO CHECK**: the name matches, but the victim's website is not on the supplier's domain (maybe another company with the same name). The email then asks to check the victim first, instead of calling the supplier.
+
+Results where the name is only part of another word (`free` inside `FreeComp` or `Freedom Corp`) and the website does not match send no alert: the monitor prints a `[SKIP]` line instead.
 
 ## Run with Docker
 
@@ -149,6 +192,9 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 - **No secret in the image or in Git**: secrets are passed at run time; `.dockerignore` is an allow-list, so a new secret file cannot slip into the build.
 - **API key in a header only**: the key is sent in `X-API-KEY`, never in the URL, so it cannot leak into logs or error messages.
 - **Pinned dependencies**: all 6 runtime packages are pinned, including the 4 indirect dependencies of `requests`, for reproducible builds and scans.
+- **Verified SMTP certificate**: `starttls` uses `ssl.create_default_context()`, so the mail server's certificate and host name are checked, and the connection has a 30-second timeout.
+- **Non-clickable links**: links, bare domains and IPv4 addresses from the leak site are defanged (`hxxps://leak[.]example`, `www[.]evil[.]example`, `203[.]0[.]113[.]5`), and the email subject is forced onto one line, so data written by the attackers cannot add an email header.
+- **Watchlist kept out of Git**: `watchlist.csv` lists your suppliers and their contacts, so it is in `.gitignore`; only the fictional `watchlist.example.csv` is committed.
 - **Hardened workflow**: actions are pinned to commit SHAs (a tag can be moved, a SHA cannot), and the workflow token is read-only (`permissions: contents: read`).
 
 ### Why only CRITICAL?
@@ -157,7 +203,8 @@ On the first local scan, Trivy reported 0 CRITICAL but 56 HIGH findings, all in 
 
 ## Known limitations
 
-- **Substring search**: the API matches the company name as a substring, so `free` also matches `Freedom Corp`. This can create extra alerts, never missed ones.
+- **Victim listed under another name**: results are filtered on whole words, so a victim listed as `FreeTelecom` (name glued to another word) with no website on the supplier's domain sends no alert. Add the supplier's `domain` to the watchlist to reduce this risk.
+- **Name matching stays approximate**: without a domain in the watchlist, or a website in the API data, the match is only based on the name (PROBABLE or TO CHECK). Two different companies with the same name are not told apart.
 - **Possible duplicate alerts**: a failed email or API call makes the next cycle resend the alerts of that cycle (at-least-once delivery).
 - **Email misconfigured**: if the SMTP login always fails, the check time never moves forward and the same victims are printed at every cycle. The error stays visible in the logs.
 - **HIGH vulnerabilities in the base image**: Trivy reports HIGH vulnerabilities in Debian packages of `python:3.12-slim`, most of them without a fix yet. They do not block the pipeline and are fixed by rebuilding the image when Debian publishes updates.
