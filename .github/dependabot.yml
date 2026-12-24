@@ -1,5 +1,6 @@
 # Dependabot opens a pull request when a dependency has a new version.
-# Each pull request runs the CI: tests, pip-audit and Trivy.
+# Each pull request runs the CI: tests, pip-audit, Trivy and gitleaks.
+# gitleaks is not covered: its version and SHA-256 in ci.yml are updated by hand.
 version: 2
 updates:
   # Python packages: requirements.txt and requirements-dev.txt

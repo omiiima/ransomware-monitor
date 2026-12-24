@@ -57,6 +57,7 @@ jobs:
           severity: CRITICAL
           exit-code: '1'
           version: v0.77.0
+
   secret-scan:
     runs-on: ubuntu-latest
     env:
