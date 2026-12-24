@@ -94,9 +94,10 @@ The terminal shows one short line per event, for example:
 
 ```
 2026-12-24 13:08:22 INFO    Monitoring 1 companies since 2025-01-01T00:00:00
-2026-12-24 13:08:22 INFO    SKIP    'FreeComp' does not match 'Free' (false positive)
+2026-12-24 13:08:22 INFO    SKIP    'FreeComp' for 'Free': name 'free' only found inside another word
+2026-12-24 13:08:22 INFO    SKIP    'Free Jewelers' for 'Free': website jewelers.example is not on free.fr
 2026-12-24 13:08:22 INFO    SENT    [HIGH] CONFIRMED: 'Free Mobile' for 'Free'
-2026-12-24 13:08:22 INFO    Cycle done: 1 sent, 1 skipped, 0 failed. Next check in 600s
+2026-12-24 13:08:22 INFO    Cycle done: 1 sent, 2 skipped, 0 failed. Next check in 600s
 ```
 
 To keep the full text of every alert, add `--log-file alerts.log`. The file contains your suppliers' names, so `*.log` is in `.gitignore`; with Docker, write it to the volume (`--log-file /data/alerts.log`).
@@ -118,7 +119,7 @@ Example Corp,example.com,high,security@example.com
 | Column | Required | Purpose |
 |---|---|---|
 | `name` | yes | Name searched on ransomware.live |
-| `domain` | no | Supplier's domain, used to confirm the match |
+| `domain` | no | Supplier's domain, used to confirm the match. Several domains (subsidiaries) are separated by `;`, for example `nissan-global.com;nissancapital.com` |
 | `criticality` | no | `low`, `medium`, `high` or `critical`, shown in the email subject; any other value is refused |
 | `contact` | no | Who to call at the supplier, shown in the actions |
 
@@ -135,9 +136,11 @@ Each alert gets a match level:
 
 - 🔴 **CONFIRMED**: the victim's website is on the supplier's domain (or one of its subdomains). This confirms the match, not the attack itself: the leak site is written by the attackers.
 - 🟠 **PROBABLE**: no website to compare, but the supplier name appears as a whole word in the victim name.
-- ⚪ **TO CHECK**: the name matches, but the victim's website is not on the supplier's domain (maybe another company with the same name). The email then asks to check the victim first, instead of calling the supplier.
 
-Results where the name is only part of another word (`free` inside `FreeComp` or `Freedom Corp`) and the website does not match send no alert: the monitor logs a `SKIP` line instead.
+Two kinds of results send **no email**: the monitor logs a `SKIP` line with the reason instead.
+
+- The name is only part of another word: `free` inside `FreeComp` or `Freedom Corp` (the API search matches substrings).
+- The supplier has a `domain`, the victim has a website, and the website is not on any of the supplier's domains. This removes companies that share a common word with the supplier, such as `free data` in a leak title or a family name used in another company's name.
 
 ## Run with Docker
 
@@ -163,13 +166,12 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-The tests never call the real API and never send a real email: `requests`, SMTP and `time.sleep` are replaced by fakes. They cover:
+The tests never call the real API and never send a real email: `requests`, SMTP and `time.sleep` are replaced by fakes. Each test name states the rule it checks. They cover four themes:
 
-- new victims are detected, old ones are ignored, no duplicate alert on the next cycle;
-- an email that fails is retried on the next cycle, even when a later victim was sent;
-- a victim is not lost when the API fails for one company;
-- empty API responses, API errors, and the API key never appearing in error messages;
-- date parsing (ISO dates with `Z`, time zones, microseconds) and `last_checked.json`.
+- **No alert is lost**: new victims are detected and old ones ignored; a failed email or API call is retried on the next cycle, even when a later alert succeeded; no duplicate once it is sent; `last_checked.json` and date parsing (`Z`, time zones, microseconds).
+- **False positives are filtered**: `free` does not alert for `FreeComp`, `free data` or a homonym with another website; subsidiaries are matched through several domains; each skipped result is logged with its reason.
+- **Attacker data is neutralized**: links, bare domains, `.onion` addresses and IPs are defanged; the subject stays on one line without control characters (no extra email header); the terminal never shows control codes or the full alert; a skipped result cannot be turned into an email.
+- **Secrets and transport are protected**: the API key never appears in error messages; the SMTP certificate and host name are verified (the test fails if the check is removed); the email is encoded correctly with a fixed sender name.
 
 ## CI pipeline
 
@@ -227,7 +229,8 @@ On the first local scan, Trivy reported 0 CRITICAL but 56 HIGH findings, all in 
 ## Known limitations
 
 - **Victim listed under another name**: results are filtered on whole words, so a victim listed as `FreeTelecom` (name glued to another word) with no website on the supplier's domain sends no alert. Add the supplier's `domain` to the watchlist to reduce this risk.
-- **Name matching stays approximate**: without a domain in the watchlist, or a website in the API data, the match is only based on the name (PROBABLE or TO CHECK). Two different companies with the same name are not told apart.
+- **Website from the leak site is trusted**: when the supplier has a `domain`, a victim whose website is elsewhere is skipped. A wrong website in the listing, or a subsidiary whose domain is missing from the watchlist, means a missed alert. List every domain of the supplier, and check the `SKIP` lines in the logs.
+- **Name matching stays approximate**: without a domain in the watchlist, or a website in the API data, the match is only based on the name (PROBABLE). Two different companies with the same name are not told apart.
 - **Possible duplicate alerts**: a failed email or API call makes the next cycle resend the alerts of that cycle (at-least-once delivery).
 - **Email misconfigured**: if the SMTP login always fails, the check time never moves forward and a `FAILED` line is logged for the same victims at every cycle.
 - **HIGH vulnerabilities in the base image**: Trivy reports HIGH vulnerabilities in Debian packages of `python:3.12-slim`, most of them without a fix yet. They do not block the pipeline and are fixed by rebuilding the image when Debian publishes updates.
