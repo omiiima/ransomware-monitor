@@ -197,6 +197,7 @@ The three jobs are chained with `needs`: a failing job stops the next ones.
 | `pip-audit` | the Python dependencies in `requirements.txt` | any known vulnerability is found |
 | `docker-scan` | the whole image: Debian packages, Python, pip | a **CRITICAL** vulnerability is found |
 | `secret-scan` | the whole Git history, with gitleaks | a secret is found |
+
 Every action is pinned to a full commit SHA, and Dependabot proposes updates for actions, Python packages and the Docker base image.
 
 ### Why only CRITICAL?
