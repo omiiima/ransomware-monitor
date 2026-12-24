@@ -9,7 +9,7 @@ load_dotenv()
 API_KEY = os.getenv("RANSOMWARELIVE_API_KEY")
 
 
-def api_request(path: str, params: dict | None = None, timeout: int = 109) -> dict:
+def api_request(path: str, params: dict | None = None, timeout: int = 30) -> dict:
     """
     Send a GET request to ransomware.live PRO API and return JSON results
     """
