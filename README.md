@@ -40,7 +40,7 @@ The repository also contains a secured CI pipeline (GitHub Actions): unit tests,
 ├── companies.txt              # Companies to monitor (names only)
 ├── watchlist.example.csv      # Watchlist template (fictional suppliers)
 ├── output_attacks.txt         # Example output (fictional data)
-└── docs/                      # Screenshots of the CI blocking demo
+└── docs/                      # DEMO.md (real run), CI-DEMO.md (blocked pipeline), screenshots
 ```
 
 ## Installation
@@ -66,17 +66,16 @@ cp .env.example .env
 | `ALERT_EMAIL_PASSWORD` | App password of the sending account |
 | `ALERT_RECIPIENT` | Who receives the alerts |
 
-`.env` is listed in `.gitignore` and `.dockerignore`: it never reaches Git or the Docker image.
 
 ## Usage
+
+A full walkthrough of a real run, with screenshots, is in [docs/DEMO.md](docs/DEMO.md).
 
 Print an example alert, with fictional data (no API key, no email sent):
 
 ```bash
 python main.py --demo
 ```
-
-![Alert email](docs/alert-email.png)
 
 Search the 5 most recent attacks against a company:
 
@@ -99,6 +98,10 @@ The terminal shows one short line per event, for example:
 2026-12-24 13:08:22 INFO    SENT    [HIGH] CONFIRMED: 'Free Mobile' for 'Free'
 2026-12-24 13:08:22 INFO    Cycle done: 1 sent, 2 skipped, 0 failed. Next check in 600s
 ```
+
+Each alert is a plain-text email: verdict first, then what to do, then the details from the leak site with defanged links.
+
+![Alert email for a confirmed match](docs/alert-email.png)
 
 To keep the full text of every alert, add `--log-file alerts.log`. The file contains your suppliers' names, so `*.log` is in `.gitignore`; with Docker, write it to the volume (`--log-file /data/alerts.log`).
 
@@ -141,6 +144,8 @@ Two kinds of results send **no email**: the monitor logs a `SKIP` line with the 
 
 - The name is only part of another word: `free` inside `FreeComp` or `Freedom Corp` (the API search matches substrings).
 - The supplier has a `domain`, the victim has a website, and the website is not on any of the supplier's domains. This removes companies that share a common word with the supplier, such as `free data` in a leak title or a family name used in another company's name.
+
+On a real run with a demo watchlist, 16 results were skipped and 3 alerts sent: see [docs/DEMO.md](docs/DEMO.md).
 
 ## Run with Docker
 
@@ -195,17 +200,13 @@ The three jobs are chained with `needs`: a failing job stops the next ones.
 
 Action versions checked on 2026-12-11, each pinned to a full commit SHA: `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, `pypa/gh-action-pip-audit` v1.1.0, `aquasecurity/trivy-action` v0.36.0 (Trivy v0.77.0).
 
-## Blocking demo
+### Why only CRITICAL?
 
-To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which has a known critical vulnerability (CVE-2020-14343, arbitrary code execution). On that branch only, both scans ran in parallel so that each one could be seen failing. Both jobs failed and the pull request was closed without merging: [pull request #1](https://github.com/omiiima/ransomware-monitor/pull/1).
+On the first local scan, Trivy reported 0 CRITICAL but 56 HIGH findings, all in Debian packages of the `python:3.12-slim` base image (util-linux, openssl, sqlite, glibc...), and most of them had no fix available yet. Blocking on HIGH would keep the pipeline red for issues the project cannot fix, and a pipeline that is always red ends up being ignored. So the pipeline blocks on what is both severe and urgent, while HIGH findings are handled by rebuilding the image when Debian publishes fixes. Python dependencies stay strictly controlled: pip-audit fails on any known vulnerability, whatever its severity.
 
-**Trivy** finds CVE-2020-14343 with severity CRITICAL and stops the job with exit code 1:
+### Blocking demo
 
-![Trivy blocking the pipeline](docs/ci-blocked-trivy.png)
-
-**pip-audit** finds the same vulnerability under its PyPI identifier, PYSEC-2021-142:
-
-![pip-audit blocking the pipeline](docs/ci-blocked-pip-audit.png)
+To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which has a known critical vulnerability (CVE-2020-14343, arbitrary code execution). Both Trivy and pip-audit failed, and the pull request was closed without merging: [pull request #1](https://github.com/omiiima/ransomware-monitor/pull/1). The details and screenshots of both failing jobs are in [docs/CI-DEMO.md](docs/CI-DEMO.md).
 
 ## Security choices
 
@@ -221,10 +222,6 @@ To prove the pipeline really blocks, a pull request added `pyyaml==5.3.1`, which
 - **Clean terminal**: control characters (such as ANSI escape codes) are removed from API data before it is written to the terminal, so a victim name cannot clear or rewrite the screen.
 - **Watchlist kept out of Git**: `watchlist.csv` lists your suppliers and their contacts, so it is in `.gitignore`; only the fictional `watchlist.example.csv` is committed.
 - **Hardened workflow**: actions are pinned to commit SHAs (a tag can be moved, a SHA cannot), and the workflow token is read-only (`permissions: contents: read`).
-
-### Why only CRITICAL?
-
-On the first local scan, Trivy reported 0 CRITICAL but 56 HIGH findings, all in Debian packages of the `python:3.12-slim` base image (util-linux, openssl, sqlite, glibc...), and most of them had no fix available yet. Blocking on HIGH would keep the pipeline red for issues the project cannot fix, and a pipeline that is always red ends up being ignored. So the pipeline blocks on what is both severe and urgent, while HIGH findings are handled by rebuilding the image when Debian publishes fixes. Python dependencies stay strictly controlled: pip-audit fails on any known vulnerability, whatever its severity.
 
 ## Known limitations
 
