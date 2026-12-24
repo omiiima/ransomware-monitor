@@ -6,7 +6,7 @@ class FakeSMTP:
 
     messages = []
 
-    def __init__(self, server, port):
+    def __init__(self, server, port, timeout=None):
         pass
 
     def __enter__(self):
@@ -15,8 +15,9 @@ class FakeSMTP:
     def __exit__(self, *args):
         pass
 
-    def starttls(self):
-        pass
+    def starttls(self, context=None):
+        assert context is not None
+        assert context.check_hostname
 
     def login(self, user, password):
         pass
@@ -33,7 +34,7 @@ def test_send_alert_email_returns_true_when_sent(monkeypatch):
 
 
 def test_send_alert_email_returns_false_when_server_is_down(monkeypatch):
-    def broken_smtp(server, port):
+    def broken_smtp(server, port, timeout=None):
         raise OSError("server down")
 
     monkeypatch.setattr(alert.smtplib, "SMTP", broken_smtp)
