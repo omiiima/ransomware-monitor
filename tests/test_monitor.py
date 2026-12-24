@@ -131,7 +131,7 @@ def test_terminal_shows_one_short_line_per_event(run_monitor, caplog):
     ]}
     run_monitor(victims)
     terminal = "\n".join(r.getMessage() for r in caplog.records if r.name == "monitor")
-    assert "SKIP    'FreeComp' does not match 'free'" in terminal
+    assert "SKIP    'FreeComp' for 'free': name 'free' only found inside another word" in terminal
     assert "SENT    [-] PROBABLE: 'Free[2J' for 'free'" in terminal
     assert "Cycle done: 1 sent, 1 skipped, 0 failed" in terminal
     assert "\x1b" not in terminal  # no terminal control codes from API data
@@ -152,3 +152,4 @@ def test_full_alert_goes_to_log_file_only_when_asked(run_monitor, tmp_path):
     text = log_file.read_text(encoding="utf-8")
     assert "🟠 New ransomware victim detected: Nissan A" in text
     assert "WHAT TO DO" in text
+

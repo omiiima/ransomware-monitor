@@ -37,11 +37,15 @@ def defang(text) -> str:
     return re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", dots, text)
 
 
+def _domains(company: dict) -> list[str]:
+    """The company's domains: the watchlist accepts several, separated by ';' (subsidiaries)."""
+    return [d for d in (_host(part) for part in company.get("domain", "").split(";")) if d]
+
+
 def _domain_matches(company: dict, item: dict) -> bool:
-    """True when the victim's website is the company's domain or one of its subdomains."""
-    domain = _host(company.get("domain", ""))
+    """True when the victim's website is one of the company's domains or one of their subdomains."""
     victim_host = _host(item.get("website") or item.get("domain") or "")
-    return bool(domain and victim_host) and (victim_host == domain or victim_host.endswith("." + domain))
+    return bool(victim_host) and any(victim_host == d or victim_host.endswith("." + d) for d in _domains(company))
 
 
 def _name_matches(company: dict, item: dict) -> bool:
@@ -51,13 +55,27 @@ def _name_matches(company: dict, item: dict) -> bool:
     return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", victim) is not None
 
 
+def skip_reason(company: dict, item: dict) -> str | None:
+    """
+    Why this API result should NOT trigger an alert, or None if it should.
+    - The API search matches substrings: 'free' also returns 'FreeComp'.
+    - 'free' is also a common word ('free data', 'James Free Jewelers'): when both
+      websites are known and differ, it is another company.
+    """
+    if _domain_matches(company, item):
+        return None
+    victim_host = _host(item.get("website") or item.get("domain") or "")
+    domains = _domains(company)
+    if domains and victim_host:
+        return f"website {victim_host} is not on {', '.join(domains)}"
+    if _name_matches(company, item):
+        return None
+    return f"name '{company.get('name', '')}' only found inside another word"
+
+
 def is_relevant(company: dict, item: dict) -> bool:
-    """
-    Should this API result trigger an alert? The API search matches substrings,
-    so 'free' also returns 'FreeComp' or 'Freedom Corp': those are dropped,
-    unless their website is on the company's domain.
-    """
-    return _domain_matches(company, item) or _name_matches(company, item)
+    """Should this API result trigger an alert? See skip_reason."""
+    return skip_reason(company, item) is None
 
 
 def match_level(company: dict, item: dict) -> str:
@@ -66,15 +84,17 @@ def match_level(company: dict, item: dict) -> str:
     CONFIRMED: the victim's website is on the company's domain.
     PROBABLE:  the company name appears as a whole word in the victim name.
     TO CHECK:  the websites differ (maybe another company with the same name),
-               or the name is only part of another word.
+               or the name is only part of another word. The monitor does not
+               email these results (see skip_reason).
     """
-    domain = _host(company.get("domain", ""))
+    domains = _domains(company)
     victim_host = _host(item.get("website") or item.get("domain") or "")
 
-    if domain and victim_host:
+    if domains and victim_host:
         if _domain_matches(company, item):
+            domain = next(d for d in domains if victim_host == d or victim_host.endswith("." + d))
             return f"CONFIRMED (website {victim_host} is on {domain})"
-        return f"TO CHECK (website {victim_host} is not on {domain})"
+        return f"TO CHECK (website {victim_host} is not on {', '.join(domains)})"
 
     if _name_matches(company, item):
         return f"PROBABLE (name '{company['name']}' found, no website to compare)"
@@ -86,7 +106,6 @@ def match_level(company: dict, item: dict) -> str:
 LEVELS = {
     "CONFIRMED": ("🔴", "your supplier {name} is listed as a ransomware victim"),
     "PROBABLE": ("🟠", "a ransomware victim has the same name as your supplier {name}"),
-    "TO CHECK": ("⚪", "a ransomware victim may be your supplier {name}"),
 }
 RULE = "-" * 60
 
@@ -95,7 +114,10 @@ def build_alert(company: dict, item: dict) -> tuple[str, str]:
     """
     Build a readable plain-text email (subject, body) for one new victim.
     Plain text on purpose: no HTML, so nothing written by the attackers can be rendered.
+    Only for results that passed skip_reason: a TO CHECK result is never emailed.
     """
+    if skip_reason(company, item):
+        raise ValueError(f"Not an alert: {skip_reason(company, item)}")
     victim = _one_line(item.get("victim") or item.get("post_title") or "unknown")
     criticality = company.get("criticality", "")
     prefix = f"[{criticality.upper()}] " if criticality else ""
@@ -119,19 +141,12 @@ def build_alert(company: dict, item: dict) -> tuple[str, str]:
         "WHAT TO DO",
     ]
 
-    if short_level == "TO CHECK":
-        lines += [
-            "1. First check that this is really your company: compare the victim name",
-            "   and website with your supplier before raising an alert.",
-            "2. If it is, handle it as a confirmed alert.",
-        ]
-    else:
-        contact = company.get("contact") or "no contact in the watchlist"
-        lines += [
-            f"1. Call your contact at {company['name']} ({contact}) to confirm the incident.",
-            "2. Review the access this supplier has to your systems (accounts, VPN, API keys).",
-            "3. Watch for phishing that uses this supplier's name or stolen data.",
-        ]
+    contact = company.get("contact") or "no contact in the watchlist"
+    lines += [
+        f"1. Call your contact at {company['name']} ({contact}) to confirm the incident.",
+        "2. Review the access this supplier has to your systems (accounts, VPN, API keys).",
+        "3. Watch for phishing that uses this supplier's name or stolen data.",
+    ]
 
     lines += [
         "",
@@ -147,6 +162,6 @@ def build_alert(company: dict, item: dict) -> tuple[str, str]:
         "Links are defanged (hxxp, [.]): do not open them from this email.",
         "A CONFIRMED match means the leak site lists your supplier's domain,",
         "not that the attack itself is verified.",
-        "Match levels: 🔴 CONFIRMED  🟠 PROBABLE  ⚪ TO CHECK",
+        "Match levels: 🔴 CONFIRMED (website on your supplier's domain)  🟠 PROBABLE (same name, no website)",
     ]
     return subject, "\n".join(lines)

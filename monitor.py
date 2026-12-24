@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from utils import extract_date, parse_date, save_last_checked
 from api import search_by_name
 from alert import send_alert_email
-from report import build_alert, is_relevant, match_level
+from report import build_alert, match_level, skip_reason
 import logging
 import os
 
@@ -61,10 +61,11 @@ def monitor_companies(companies: list[dict], start_date: datetime | None = None,
                 for item in results:
                     attack_date = parse_date(extract_date(item))
                     if attack_date > last_checked:
-                        # The API matches substrings: 'free' also returns 'FreeComp'
+                        # Substring matches ('FreeComp') and other companies ('James Free Jewelers') are skipped
                         victim = _printable(item.get("victim") or item.get("post_title") or "unknown")
-                        if not is_relevant(company, item):
-                            log.info(f"SKIP    '{victim}' does not match '{name}' (false positive)")
+                        reason = skip_reason(company, item)
+                        if reason:
+                            log.info(f"SKIP    '{victim}' for '{name}': {_printable(reason)}")
                             skipped += 1
                             continue
 
